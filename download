@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DVhb OS v1.0</title>
+    <style>
+        :root {
+            --primary: #0080ff; 
+            --bg: #000000;
+            --surface: rgba(15, 15, 15, 0.6); 
+            --text: #ffffff;
+            --glow: 0 0 15px rgba(0, 128, 255, 0.7);
+            --radius: 12px; 
+        }
+
+        /* Custom Cursor Styling */
+        * { box-sizing: border-box; cursor: none !important; }
+        
+        #custom-cursor {
+            width: 20px;
+            height: 20px;
+            border: 2px solid var(--primary);
+            border-radius: 50%;
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%);
+            box-shadow: var(--glow);
+            transition: width 0.2s, height 0.2s, border-radius 0.2s, background 0.2s, transform 0.1s, border 0.2s;
+            background: transparent;
+        }
+
+        #custom-cursor.cursor-btn {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--primary);
+            border: none;
+            box-shadow: var(--glow);
+        }
+
+        #custom-cursor.cursor-input {
+            width: 4px;
+            height: 24px;
+            border-radius: 2px;
+            background: var(--primary);
+            border: none;
+            box-shadow: var(--glow);
+        }
+
+        body, html {
+            background-color: var(--bg); 
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            color: var(--text);
+            font-family: 'Courier New', Courier, monospace;
+            margin: 0; padding: 0; height: 100vh; width: 100vw;
+            display: flex; justify-content: center; align-items: center; overflow: hidden;
+        }
+
+        /* Animations */
+        @keyframes shutdown {
+            0% { transform: scaleX(1) scaleY(1); opacity: 1; }
+            40% { transform: scaleX(1) scaleY(0.005); opacity: 1; }
+            100% { transform: scaleX(0) scaleY(0); opacity: 0; }
+        }
+
+        @keyframes glassSweep {
+            0% { left: -150%; }
+            20% { left: 150%; }
+            100% { left: 150%; }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes iconPop {
+            0% { transform: scale(0) translateY(20px); opacity: 0; }
+            70% { transform: scale(1.2) translateY(-5px); }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+
+        .system-shutdown {
+            animation: shutdown 0.6s cubic-bezier(0.23, 1, 0.32, 1) forwards !important;
+        }
+
+        #scanlines {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 4px, 3px 100%; pointer-events: none; z-index: 999; display: none;
+        }
+
+        #matrix-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; opacity: 0.4; }
+
+        #boot-screen {
+            position: absolute; width: 100%; height: 100%; background: black;
+            display: flex; justify-content: center; align-items: center; z-index: 1000;
+        }
+        
+        #boot-logo {
+            font-size: 5rem; font-weight: bold; color: var(--primary);
+            position: absolute; left: -150%; 
+            transition: left 1.5s ease-out, top 1s ease-in-out;
+            text-shadow: var(--glow);
+            top: 50%; transform: translateY(-50%);
+        }
+
+        #os-container {
+            width: 95vw; height: 85vh; 
+            border: 1px solid rgba(255, 255, 255, 0.1); 
+            display: none; flex-direction: column; 
+            background: var(--surface);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.8), var(--glow); 
+            position: absolute; 
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            backdrop-filter: blur(12px); 
+            -webkit-backdrop-filter: blur(12px);
+            opacity: 0; transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+            border-radius: var(--radius);
+            overflow: hidden;
+            z-index: 10;
+        }
+
+        /* Fixed Minimize Logic */
+        #os-container.minimized {
+            transform: translate(-50%, 100vh) scale(0.1) !important;
+            opacity: 0 !important;
+            pointer-events: none;
+        }
+
+        #os-container.fullscreen {
+            width: 100vw;
+            height: calc(100vh - 50px);
+            top: 0 !important;
+            left: 0 !important;
+            transform: none !important;
+            border-radius: 0;
+        }
+
+        #os-container::after {
+            content: "";
+            position: absolute; top: 0; left: -150%; width: 50%; height: 100%;
+            background: linear-gradient(to right, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.1) 50%, rgba(255, 255, 255, 0) 100%);
+            transform: skewX(-25deg); pointer-events: none; z-index: 100;
+            animation: glassSweep 8s infinite ease-in-out;
+        }
+
+        #top-header { 
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1); 
+            padding: 0 0 0 20px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center;
+            background: var(--primary); 
+            color: #000; 
+            font-weight: bold; 
+            z-index: 102; 
+            cursor: grab;
+            height: 35px;
+        }
+
+        .window-controls { display: flex; height: 100%; }
+        .win-btn {
+            width: 45px; height: 35px; display: flex; justify-content: center; align-items: center;
+            font-size: 16px; transition: background 0.2s, color 0.2s; color: #000;
+        }
+        .win-btn:hover { background: rgba(0,0,0,0.1); }
+        .win-close:hover { background: #e81123 !important; color: #fff; }
+
+        #main-layout { display: flex; flex-grow: 1; overflow: hidden; position: relative; z-index: 101; }
+        
+        #sidebar { 
+            width: 220px; 
+            border-right: 1px solid rgba(255, 255, 255, 0.1); 
+            padding: 15px; 
+            display: none; 
+            background: rgba(0, 0, 0, 0.2); 
+            overflow-y: auto; 
+            opacity: 0; 
+            transition: opacity 1s ease; 
+        }
+
+        .side-btn {
+            display: block; width: 100%; background: rgba(255, 255, 255, 0.05); color: var(--text);
+            border: 1px solid var(--primary); padding: 10px; margin-bottom: 12px;
+            text-align: left; font-family: 'Courier New', monospace;
+            text-transform: uppercase; font-size: 0.8rem; outline: none;
+            transition: all 0.1s ease;
+            border-radius: 6px;
+            position: relative;
+            box-shadow: 0 4px 0 0 var(--primary);
+        }
+
+        .side-btn:hover { 
+            background: rgba(0, 128, 255, 0.2); 
+            box-shadow: 0 4px 0 0 var(--primary), var(--glow); 
+        }
+
+        .side-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 0 var(--primary);
+        }
+
+        #viewport { flex-grow: 1; padding: 30px; position: relative; overflow-y: auto; }
+        .screen { display: none; height: 100%; opacity: 0; transition: opacity 1s ease; }
+        .screen.active { display: flex; flex-direction: column; opacity: 1; }
+        .active-text { text-shadow: var(--glow); color: var(--primary); }
+
+        input, textarea {
+            background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(255, 255, 255, 0.2);
+            color: var(--primary); padding: 12px; width: 100%; margin-bottom: 15px;
+            outline: none; font-family: 'Courier New', monospace;
+            border-radius: 6px;
+        }
+
+        input:focus { border-color: var(--primary); }
+
+        #login-form-container { opacity: 0; transition: opacity 1.5s ease-in; }
+
+        #term-out, .log-view { 
+            height: 350px; overflow-y: auto; margin-bottom: 10px; 
+            border: 1px solid rgba(255, 255, 255, 0.1); padding: 10px; font-size: 12px; 
+            background: rgba(0, 0, 0, 0.5); color: #0f0; white-space: pre-wrap; 
+            font-family: monospace;
+            border-radius: var(--radius);
+        }
+
+        /* Taskbar Styling */
+        #taskbar {
+            position: fixed; bottom: 0; left: 0; width: 100%; height: 50px;
+            background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(15px);
+            border-top: 1px solid var(--primary);
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 20px; z-index: 1000;
+            box-shadow: 0 -5px 15px rgba(0,0,0,0.5);
+            transform: translateY(100%); 
+            transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .taskbar-left { display: flex; align-items: center; gap: 15px; }
+        .taskbar-right { font-size: 14px; text-align: right; color: var(--primary); text-shadow: var(--glow); }
+
+        .task-item-anim { opacity: 0; }
+        .task-item-anim.active { animation: iconPop 0.5s ease forwards; }
+
+        #start-btn {
+            background: transparent; color: var(--primary); font-weight: bold;
+            width: 40px; height: 40px; border-radius: 8px; 
+            border: 2px solid var(--primary); font-family: inherit;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 20px; transition: all 0.3s ease;
+        }
+
+        #start-btn.active {
+            background: var(--primary);
+            color: black;
+            box-shadow: var(--glow);
+        }
+
+        .task-app-btn {
+            background: transparent; border: 1px solid rgba(255, 255, 255, 0.2);
+            color: var(--text); border-radius: 6px; width: 40px; height: 40px;
+            font-size: 18px; display: flex; justify-content: center; align-items: center;
+            transition: all 0.3s ease; cursor: none;
+        }
+
+        .task-app-btn:hover {
+            background: rgba(255, 255, 255, 0.1); border-color: var(--primary);
+            box-shadow: var(--glow); transform: translateY(-2px);
+        }
+
+        iframe { width: 100%; height: 100%; border: none; background: white; flex-grow: 1; border-radius: 6px; }
+        
+        .setting-group { margin-bottom: 20px; border: 1px dashed var(--primary); padding: 15px; border-radius: 8px; background: rgba(0,0,0,0.2); }
+        .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        
+        #game-container { position: relative; margin: auto; display: flex; justify-content: center; align-items: center; }
+        #game-canvas { border-radius: 8px; background: #000; z-index: 1; }
+        
+        #game-over-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); display: none; flex-direction: column;
+            justify-content: center; align-items: center; border-radius: 8px;
+            animation: fadeIn 0.3s ease;
+            z-index: 10;
+        }
+
+        #wallpaper-input { display: none; }
+    </style>
+</head>
+<body onclick="initAudio()">
+
+<div id="custom-cursor"></div>
+<div id="scanlines"></div>
+<div id="boot-screen"><div id="boot-logo">DEVHUB</div></div>
+<canvas id="matrix-bg"></canvas>
+
+<div id="os-container">
+    <div id="top-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <span>DVhb OS v1.0</span>
+            <span id="header-title" style="opacity: 0.7; font-size: 0.8rem; font-weight: normal;">| SYSTEM BOOT</span>
+        </div>
+        <div class="window-controls">
+            <div class="win-btn win-min" id="header-min" style="display: none;" onclick="toggleMinimize()">&minus;</div>
+            <div class="win-btn win-max" onclick="toggleFullscreen()">&#9634;</div>
+            <div class="win-btn win-close" onclick="doLogout()">&times;</div>
+        </div>
+    </div>
+
+    <div id="main-layout">
+        <div id="sidebar">
+            <button class="side-btn" onclick="showScreen('desktop', 'MAIN DESKTOP')">[1] Desktop</button>
+            <button class="side-btn" onclick="showScreen('notes', 'NOTES.EXE')">[2] Notes</button>
+            <button class="side-btn" onclick="showScreen('terminal', 'TERMINAL')">[3] Terminal</button>
+            <button class="side-btn" onclick="showScreen('google', 'BROWSER')">[G] Browser</button>
+            <button class="side-btn" onclick="showScreen('game-center', 'GAMES')">[6] Games</button>
+            <button class="side-btn" onclick="showScreen('settings', 'SYSTEM SETTINGS')">[7] Settings</button>
+            <button id="dev-sidebar-btn" class="side-btn" style="display:none; border-color: #ff0055; color: #ff0055; box-shadow: 0 4px 0 0 #ff0055;" onclick="showScreen('developer', 'DEV ACCESS')">[D] Developer</button>
+            <button class="side-btn" onclick="doLogout()">[0] Logout</button>
+        </div>
+
+        <div id="viewport">
+            <div id="screen-login" class="screen active">
+                <div id="login-form-container" style="max-width: 350px; margin: 50px auto; text-align: center;">
+                    <h2 class="active-text">USER LOGIN</h2>
+                    <p id="login-msg">CREDENTIALS REQUIRED</p>
+                    <p>(hint)username=admin| password=admin</p>
+                    <input type="text" id="user-in" placeholder="Username" onkeydown="if(event.key==='Enter') document.getElementById('pass-in').focus()">
+                    <input type="password" id="pass-in" placeholder="Password" onkeydown="if(event.key==='Enter') doLogin()">
+                    <button class="side-btn" style="text-align:center" onclick="doLogin()">INITIALIZE</button>
+                </div>
+            </div>
+
+            <div id="screen-desktop" class="screen">
+                <h3 class="active-text">WELCOME, ADMIN</h3>
+                <p>Status: <span style="color:var(--primary)">SECURE</span></p>
+                <p>Uptime: <span id="uptime">0m 0s</span></p>
+            </div>
+
+            <div id="screen-notes" class="screen">
+                <h3 class="active-text">SECURE NOTES</h3>
+                <textarea id="notes-area" style="flex-grow:1" placeholder="Write something..."></textarea>
+                <button class="side-btn" style="text-align:center" onclick="saveNotes()">SAVE TO MEMORY</button>
+            </div>
+
+            <div id="screen-terminal" class="screen">
+                <div id="term-out">DVhb Kernel 9.8.0-enhanced
+Type 'help' for commands.</div>
+                <div style="display:flex">
+                    <span style="color:var(--primary); padding-top:12px; margin-right:5px">admin@dvhb:~$ </span>
+                    <input type="text" id="term-cmd" autocomplete="off" onkeydown="if(event.key==='Enter') handleCmd()">
+                </div>
+            </div>
+
+            <div id="screen-google" class="screen">
+                <div style="display:flex; gap:10px; padding-bottom:10px">
+                    <input type="text" id="browser-url" style="margin-bottom:0" placeholder="Enter URL or Search...">
+                    <button class="side-btn" style="width: 80px; margin:0; text-align:center" onclick="navigateBrowser()">GO</button>
+                </div>
+                <iframe id="google-browser" src="https://www.google.com/search?igu=1"></iframe>
+            </div>
+
+            <div id="screen-settings" class="screen">
+                <h3 class="active-text">SYSTEM CONFIG</h3>
+                <div class="setting-group">
+                    <p>WALLPAPER (JPG/JPEG ONLY)</p>
+                    <input type="file" id="wallpaper-input" accept=".jpg, .jpeg" onchange="applyWallpaper(this)">
+                    <button class="side-btn" onclick="document.getElementById('wallpaper-input').click()">CHOOSE FROM COMPUTER</button>
+                </div>
+                <div class="setting-group">
+                    <p>THEME PRESETS</p>
+                    <div class="preset-grid">
+                        <button class="side-btn" onclick="setTheme('#0080ff')">Cyber Blue</button>
+                        <button class="side-btn" onclick="setTheme('#00ff00')">Matrix Green</button>
+                        <button class="side-btn" onclick="setTheme('#ff0055')">Blood Red</button>
+                        <button class="side-btn" onclick="setTheme('#ffaa00')">Amber CRT</button>
+                        <button class="side-btn" onclick="setTheme('#bf00ff')">Purple Haze</button>
+                        <button class="side-btn" onclick="setTheme('#ffffff')">Pure White</button>
+                    </div>
+                </div>
+                <div class="setting-group">
+                    <p>CUSTOM HEX COLOR</p>
+                    <input type="text" id="hex-picker" placeholder="#FFFFFF" maxlength="7">
+                    <button class="side-btn" style="text-align:center" onclick="setTheme(document.getElementById('hex-picker').value)">APPLY HEX</button>
+                </div>
+                <div class="setting-group">
+                    <p>DISPLAY</p>
+                    <button class="side-btn" onclick="toggleMatrix()">TOGGLE MATRIX BACKGROUND</button>
+                    <button class="side-btn" onclick="toggleScanlines()">TOGGLE SCANLINES</button>
+                </div>
+            </div>
+
+            <div id="screen-game-center" class="screen">
+                <h3 class="active-text">ARCADE</h3>
+                <div style="margin-bottom:10px">
+                    <button class="side-btn" style="display:inline-block; width:120px; text-align:center" onclick="startSnake()">SNAKE.EXE</button>
+                    <button class="side-btn" style="display:inline-block; width:120px; text-align:center" onclick="startClicker()">CLICKER.EXE</button>
+                </div>
+                <div id="game-container">
+                    <canvas id="game-canvas" width="400" height="300" style="display:none; border: 1px solid var(--primary)"></canvas>
+                    <div id="game-over-overlay">
+                        <h2 class="active-text">Game Over!</h2>
+                        <button class="side-btn" style="width: 150px; text-align: center" onclick="startSnake()">RESTART</button>
+                    </div>
+                    <div id="clicker-game" style="display:none; text-align:center;">
+                        <p>CLICKS: <span id="click-score">0</span></p>
+                        <button class="side-btn" style="width:100px; margin:auto; text-align:center" onclick="scoreClick()">TAP</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="screen-developer" class="screen">
+                <h3 style="color:#ff0055">DEV_TOOLS_V1.0</h3>
+                <div style="display:flex; gap:10px; margin-bottom:10px">
+                    <button class="side-btn" onclick="viewLogs('button')">BUTTON LOGS</button>
+                    <button class="side-btn" onclick="viewLogs('app')">APP LAUNCHES</button>
+                    <button class="side-btn" onclick="viewLogs('key')">KEY LOGS</button>
+                </div>
+                <div id="log-display" class="log-view">Select a log category...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="taskbar">
+    <div class="taskbar-left">
+        <button id="start-btn" class="task-item-anim" onclick="toggleMinimize()"> &gt; </button>
+        <button class="task-item-anim task-app-btn" onclick="openAppFromTaskbar('notes', 'NOTES.EXE')">📝</button>
+        <button class="task-item-anim task-app-btn" onclick="openAppFromTaskbar('terminal', 'TERMINAL')">⌨️</button>
+        <button class="task-item-anim task-app-btn" onclick="openAppFromTaskbar('google', 'BROWSER')">🌐</button>
+        <button class="task-item-anim task-app-btn" onclick="openAppFromTaskbar('game-center', 'GAMES')">🎮</button>
+        <button class="task-item-anim task-app-btn" onclick="openAppFromTaskbar('settings', 'SYSTEM SETTINGS')">⚙️</button>
+    </div>
+    <div class="taskbar-right">
+        <div id="tb-user" class="task-item-anim">USER: ---</div>
+        <div id="tb-time" class="task-item-anim">00:00:00</div>
+    </div>
+</div>
+
+<script>
+    let audioInited = false, audioCtx, matrixColor = '#0080ff', showMatrix = true;
+    let upTimeSeconds = 0, isSnakeRunning = false, clickScore = 0;
+    const logs = { button: [], app: [], key: [] };
+    const osContainer = document.getElementById('os-container');
+    const topHeader = document.getElementById('top-header');
+
+    // --- Cursor Controller ---
+    const cursor = document.getElementById('custom-cursor');
+    document.addEventListener('mousemove', (e) => {
+        cursor.style.left = e.clientX + 'px';
+        cursor.style.top = e.clientY + 'px';
+        const target = e.target;
+        if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+            cursor.className = 'cursor-input';
+        } else if (target.tagName === 'BUTTON' || target.closest('.side-btn') || target.closest('.win-btn') || target.closest('.task-app-btn')) {
+            cursor.className = 'cursor-btn';
+        } else {
+            cursor.className = '';
+        }
+    });
+
+    // --- Window Controls ---
+    function toggleMinimize() {
+        osContainer.classList.toggle('minimized');
+        const startBtn = document.getElementById('start-btn');
+        if (osContainer.classList.contains('minimized')) {
+            startBtn.classList.remove('active');
+        } else {
+            startBtn.classList.add('active');
+        }
+        playSound(600, 'sine', 0.2, 0.05);
+    }
+
+    function toggleFullscreen() {
+        osContainer.classList.toggle('fullscreen');
+        playSound(800, 'sine', 0.2, 0.05);
+    }
+    
+    function openAppFromTaskbar(appId, appTitle) {
+        showScreen(appId, appTitle);
+        if(osContainer.classList.contains('minimized')) {
+            toggleMinimize();
+        }
+    }
+
+    // --- Draggable Logic ---
+    let isDragging = false;
+    let offsetX, offsetY;
+
+    topHeader.addEventListener('mousedown', (e) => {
+        if(osContainer.classList.contains('fullscreen')) return;
+        if(e.target.classList.contains('win-btn')) return; 
+        isDragging = true;
+        offsetX = e.clientX - osContainer.offsetLeft;
+        offsetY = e.clientY - osContainer.offsetTop;
+        topHeader.style.cursor = 'grabbing';
+    });
+
+    document.addEventListener('mousemove', (e) => {
+        if (isDragging) {
+            osContainer.style.transform = 'none';
+            osContainer.style.left = (e.clientX - offsetX) + 'px';
+            osContainer.style.top = (e.clientY - offsetY) + 'px';
+        }
+    });
+
+    document.addEventListener('mouseup', () => {
+        isDragging = false;
+        topHeader.style.cursor = 'grab';
+    });
+
+    // --- Wallpaper Logic ---
+    function applyWallpaper(input) {
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.body.style.backgroundImage = `url('${e.target.result}')`;
+                logEvent('app', 'Custom wallpaper applied.');
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    function logEvent(type, msg) {
+        const time = new Date().toLocaleTimeString();
+        logs[type].push(`[${time}] ${msg}`);
+    }
+
+    window.onload = () => {
+        const logo = document.getElementById('boot-logo');
+        const loginForm = document.getElementById('login-form-container');
+        setTimeout(() => { logo.style.left = '50%'; logo.style.transform = 'translateX(-50%) translateY(-50%)'; }, 100);
+        setTimeout(() => { 
+            logo.style.top = '10%';
+            loginForm.style.opacity = '1';
+        }, 1800);
+        setTimeout(() => {
+            document.getElementById('boot-screen').style.display = 'none';
+            osContainer.style.display = 'flex';
+            setTimeout(() => { 
+                osContainer.style.opacity = '1'; 
+                playStartupSound(); 
+            }, 50);
+            attachSFX();
+        }, 3500);
+        
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('tb-time').innerText = now.toLocaleTimeString();
+        }, 1000);
+    };
+
+    // --- Matrix Bg ---
+    const canvas = document.getElementById('matrix-bg');
+    const ctx = canvas.getContext('2d');
+    function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+    const columns = Math.floor(window.innerWidth / 20);
+    const drops = new Array(columns).fill(1);
+
+    function drawMatrix() {
+        if(!showMatrix) return;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = matrixColor;
+        ctx.font = '15px monospace';
+        for (let i = 0; i < drops.length; i++) {
+            const text = String.fromCharCode(Math.random() * 128);
+            ctx.fillText(text, i * 20, drops[i] * 20);
+            if (drops[i] * 20 > canvas.height && Math.random() > 0.975) drops[i] = 0;
+            drops[i]++;
+        }
+    }
+    setInterval(drawMatrix, 33);
+
+    function initAudio() { if (!audioInited) { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); audioInited = true; } }
+    
+    function playSound(freq, type, duration, vol = 0.1) {
+        if (!audioInited) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function playStartupSound() {
+        if (!audioInited) initAudio();
+        const tones = [261.63, 329.63, 392.00, 523.25];
+        tones.forEach((t, i) => { setTimeout(() => playSound(t, 'sine', 0.6, 0.05), i * 150); });
+    }
+
+    function doLogout() {
+        osContainer.classList.add('system-shutdown');
+        document.getElementById('taskbar').style.transform = "translateY(100%)";
+        const tones = [523.25, 392.00, 329.63, 130.81];
+        tones.forEach((t, i) => { setTimeout(() => playSound(t, 'sine', 0.5, 0.05), i * 150); });
+        setTimeout(() => { location.reload(); }, 700);
+    }
+
+    function attachSFX() {
+        document.querySelectorAll('button, .side-btn').forEach(el => {
+            el.addEventListener('mouseenter', () => playSound(1200, 'sine', 0.05, 0.02));
+            el.addEventListener('mousedown', (e) => {
+                playSound(200, 'sine', 0.1, 0.05);
+                logEvent('button', `Clicked: ${e.target.innerText.split('\n')[0]}`);
+            });
+        });
+    }
+
+    window.addEventListener('keydown', (e) => {
+        initAudio();
+        if(isSnakeRunning) {
+            const keys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"];
+            if(keys.includes(e.key) || keys.includes(e.key.toLowerCase())) {
+                e.preventDefault();
+                let key = e.key.toLowerCase();
+                if((key === 'arrowleft' || key === 'a') && dx !== box) { dx = -box; dy = 0; }
+                if((key === 'arrowup' || key === 'w') && dy !== box) { dx = 0; dy = -box; }
+                if((key === 'arrowright' || key === 'd') && dx !== -box) { dx = box; dy = 0; }
+                if((key === 'arrowdown' || key === 's') && dy !== -box) { dx = 0; dy = box; }
+            }
+        } else {
+            playSound(400 + (Math.random() * 50), 'sine', 0.03, 0.02);
+            logEvent('key', `Key pressed: ${e.key}`);
+        }
+    });
+
+    function doLogin() {
+        if(document.getElementById('user-in').value === "admin" && document.getElementById('pass-in').value === "admin") {
+            const loginScreen = document.getElementById('screen-login');
+            loginScreen.style.opacity = '0';
+            logEvent('app', 'User ADMIN authenticated.');
+            document.getElementById('header-min').style.display = 'flex';
+            document.getElementById('start-btn').classList.add('active');
+            setTimeout(() => {
+                loginScreen.classList.remove('active');
+                document.getElementById('tb-user').innerText = "USER: ADMIN";
+                const tb = document.getElementById('taskbar');
+                tb.style.transform = "translateY(0)";
+                document.querySelectorAll('.task-item-anim').forEach((item, index) => {
+                    setTimeout(() => item.classList.add('active'), 600 + (index * 150));
+                });
+                const side = document.getElementById('sidebar');
+                side.style.display = "block";
+                setTimeout(() => side.style.opacity = "1", 50);
+                showScreen('desktop', 'MAIN DESKTOP');
+                setInterval(() => { 
+                    upTimeSeconds++; 
+                    document.getElementById('uptime').innerText = `${Math.floor(upTimeSeconds/60)}m ${upTimeSeconds%60}s`; 
+                }, 1000);
+            }, 800);
+        } else {
+            document.getElementById('login-msg').innerText = "ACCESS DENIED";
+            playSound(50, 'sawtooth', 0.5, 0.2);
+        }
+    }
+
+    function showScreen(id, title) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById('screen-' + id).classList.add('active');
+        document.getElementById('header-title').innerText = "| " + title;
+        stopSnake();
+        document.getElementById('game-over-overlay').style.display = "none";
+        document.getElementById('clicker-game').style.display = "none";
+        document.getElementById('game-canvas').style.display = "none";
+        if(upTimeSeconds > 0) logEvent('app', `Launched: ${title}`);
+    }
+
+    function saveNotes() { 
+        localStorage.setItem('dvhb_notes', document.getElementById('notes-area').value); 
+        alert("Memory Cached."); 
+    }
+    
+    function setTheme(c) {
+        if(!c.startsWith('#')) c = '#' + c;
+        matrixColor = c;
+        document.documentElement.style.setProperty('--primary', c);
+        const r = parseInt(c.slice(1, 3), 16), g = parseInt(c.slice(3, 5), 16), b = parseInt(c.slice(5, 7), 16);
+        document.documentElement.style.setProperty('--glow', `0 0 15px rgba(${r}, ${g}, ${b}, 0.7)`);
+        document.querySelectorAll('.side-btn').forEach(btn => { btn.style.boxShadow = `0 4px 0 0 ${c}`; });
+    }
+
+    function toggleMatrix() { showMatrix = !showMatrix; if(!showMatrix) ctx.clearRect(0, 0, canvas.width, canvas.height); }
+    function toggleScanlines() { 
+        const s = document.getElementById('scanlines');
+        s.style.display = (s.style.display === 'block') ? 'none' : 'block';
+    }
+
+    // --- Browser Logic ---
+    function navigateBrowser() {
+        const url = document.getElementById('browser-url').value;
+        const frame = document.getElementById('google-browser');
+        if(url.includes('.')) {
+            frame.src = url.startsWith('http') ? url : 'https://' + url;
+        } else {
+            frame.src = `https://www.google.com/search?q=${url}&igu=1`;
+        }
+    }
+
+    // --- Snake Logic ---
+    let snake, food, dx, dy, score, gameLoop;
+    const gCanvas = document.getElementById('game-canvas');
+    const gCtx = gCanvas.getContext('2d');
+    const box = 20;
+
+    function startSnake() {
+        stopSnake();
+        document.getElementById('game-over-overlay').style.display = "none";
+        document.getElementById('clicker-game').style.display = "none";
+        gCanvas.style.display = "block";
+        isSnakeRunning = true;
+        snake = [{x: 10 * box, y: 10 * box}];
+        food = {x: Math.floor(Math.random()*19+1)*box, y: Math.floor(Math.random()*14+1)*box};
+        dx = box; dy = 0; score = 0;
+        gameLoop = setInterval(drawSnake, 100);
+    }
+
+    function stopSnake() {
+        isSnakeRunning = false;
+        clearInterval(gameLoop);
+    }
+
+    function drawSnake() {
+        gCtx.fillStyle = "black";
+        gCtx.fillRect(0, 0, gCanvas.width, gCanvas.height);
+        for(let i=0; i<snake.length; i++) {
+            gCtx.fillStyle = (i === 0) ? matrixColor : "white";
+            gCtx.fillRect(snake[i].x, snake[i].y, box, box);
+        }
+        gCtx.fillStyle = "#ff0055";
+        gCtx.fillRect(food.x, food.y, box, box);
+        let headX = snake[0].x + dx, headY = snake[0].y + dy;
+        if(headX < 0 || headX >= gCanvas.width || headY < 0 || headY >= gCanvas.height || snake.some((s,idx) => idx!==0 && s.x === headX && s.y === headY)) {
+            stopSnake();
+            document.getElementById('game-over-overlay').style.display = "flex";
+            return;
+        }
+        if(headX === food.x && headY === food.y) {
+            score++;
+            food = {x: Math.floor(Math.random()*19+1)*box, y: Math.floor(Math.random()*14+1)*box};
+        } else {
+            snake.pop();
+        }
+        snake.unshift({x: headX, y: headY});
+    }
+
+    // --- Clicker Logic ---
+    function startClicker() {
+        stopSnake();
+        gCanvas.style.display = "none";
+        // FIX: Ensure game over overlay is hidden when switching to clicker
+        document.getElementById('game-over-overlay').style.display = "none";
+        document.getElementById('clicker-game').style.display = "block";
+    }
+
+    function scoreClick() {
+        clickScore++;
+        document.getElementById('click-score').innerText = clickScore;
+        playSound(1000 + (Math.random()*500), 'sine', 0.05, 0.05);
+    }
+
+    // --- Developer Logic ---
+    function viewLogs(type) {
+        const display = document.getElementById('log-display');
+        display.innerText = logs[type].length > 0 ? logs[type].join('\n') : "Log empty.";
+    }
+
+    // --- Terminal Handler ---
+    function handleCmd() {
+        const input = document.getElementById('term-cmd');
+        const out = document.getElementById('term-out');
+        const cmd = input.value.toLowerCase().trim();
+        let response = `\nadmin@dvhb:~$ ${cmd}\n`;
+        
+        if (cmd === 'help') {
+            response += "AVAILABLE: help, clear, whoami, version, theme [color], dev_unlock";
+        } else if (cmd === 'clear') {
+            out.innerText = "DVhb Kernel 1.0-release";
+            input.value = ""; return;
+        } else if (cmd === 'whoami') {
+            response += "USER: ADMIN\nLEVEL: ROOT_ACCESS";
+        } else if (cmd === 'version') {
+            response += "DVhb OS [Version 1.0.2026]";
+        } else if (cmd.startsWith('theme ')) {
+            const color = cmd.split(' ')[1];
+            setTheme(color);
+            response += "PRIMARY THEME UPDATED.";
+        } else if (cmd === 'dev_unlock') {
+            document.getElementById('dev-sidebar-btn').style.display = "block";
+            response += "DEVELOPER ACCESS GRANTED.";
+        } else {
+            response += `COMMAND NOT FOUND: ${cmd}`;
+        }
+        
+        out.innerText += response;
+        out.scrollTop = out.scrollHeight;
+        input.value = "";
+    }
+</script>
+</body>
+</html>
